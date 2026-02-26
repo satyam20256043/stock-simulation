@@ -1,0 +1,516 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>STOCK TRADING FLOOR SIMULATOR</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0a0e14;
+            --card-bg: #151b23;
+            --neon-green: #00ff88;
+            --neon-red: #ff3366;
+            --neon-blue: #00d4ff;
+            --neon-yellow: #ffcc00;
+            --text-main: #e6edf3;
+            --border: #30363d;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Roboto Mono', monospace;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            overflow-x: hidden;
+        }
+
+        header {
+            background: #000;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid var(--neon-blue);
+            box-shadow: 0 0 15px rgba(0, 212, 255, 0.3);
+        }
+
+        .logo { font-family: 'Orbitron', sans-serif; font-size: 24px; color: var(--neon-blue); text-transform: uppercase; letter-spacing: 2px; }
+
+        .timer-box { font-size: 28px; color: var(--neon-yellow); font-weight: bold; }
+
+        nav { background: var(--card-bg); padding: 5px; display: flex; gap: 10px; border-bottom: 1px solid var(--border); }
+        .nav-btn {
+            background: transparent; color: white; border: 1px solid var(--border);
+            padding: 8px 15px; cursor: pointer; font-family: 'Orbitron'; font-size: 12px;
+        }
+        .nav-btn.active { background: var(--neon-blue); color: black; border-color: var(--neon-blue); }
+
+        .view-container { padding: 20px; display: none; height: calc(100vh - 120px); }
+        .view-container.active { display: block; }
+
+        /* Dashboard Layout */
+        .dashboard-grid {
+            justify-content: center;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 220px 220px;
+            gap: 20px;
+            height: 100%;
+        }
+        .chart-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 15px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+        .chart-header { display: flex; justify-content: space-between; margin-bottom: 10px; }
+        .stock-name { font-family: 'Orbitron'; font-size: 18px; }
+        .stock-price { font-size: 22px; font-weight: bold; }
+        .price-up { color: var(--neon-green); }
+        .price-down { color: var(--neon-red); }
+
+        /* Leaderboard Style */
+        .leaderboard-table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 18px; }
+        .leaderboard-table th { text-align: left; padding: 15px; border-bottom: 2px solid var(--neon-blue); color: var(--neon-blue); }
+        .leaderboard-table td { padding: 15px; border-bottom: 1px solid var(--border); }
+        .rank-1 { color: gold; font-weight: bold; }
+
+        /* Admin Controls */
+        .admin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+        .admin-card { background: #1c2128; border: 1px solid #444; padding: 20px; border-radius: 10px; }
+        .btn-group { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+        .btn-small { padding: 5px 10px; border: none; cursor: pointer; font-size: 11px; text-transform: uppercase; font-weight: bold; }
+        .btn-crash { background: var(--neon-red); color: white; }
+        .btn-boom { background: var(--neon-green); color: black; }
+        .btn-neutral { background: #555; color: white; }
+
+        /* Trading Panel */
+        .trade-side { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+        .trade-form { background: var(--card-bg); padding: 20px; border-radius: 10px; }
+        input, select {
+            width: 100%; padding: 10px; background: #0d1117; border: 1px solid var(--border);
+            color: white; margin-bottom: 15px; font-family: inherit;
+        }
+        .order-btn { width: 100%; padding: 15px; font-family: 'Orbitron'; font-size: 18px; cursor: pointer; border: none; }
+        .btn-buy { background: var(--neon-green); color: black; }
+        .btn-sell { background: var(--neon-red); color: white; }
+
+        /* News Banner */
+        .news-ticker {
+            position: fixed; bottom: 0; width: 100%; background: #000;
+            color: var(--neon-yellow); padding: 5px; border-top: 1px solid var(--neon-yellow);
+            white-space: nowrap; overflow: hidden;
+        }
+        .ticker-text { display: inline-block; animation: ticker 30s linear infinite; font-size: 14px; text-transform: uppercase; }
+        @keyframes ticker {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+
+        .alert-flash {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            padding: 40px; background: rgba(255, 51, 102, 0.9); color: white;
+            font-family: 'Orbitron'; font-size: 48px; z-index: 9999; display: none;
+            border: 5px solid white; box-shadow: 0 0 50px red; pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo">TRADE FLOOR // SIM</div>
+    <div class="timer-box" id="global-timer">10:00</div>
+    <div id="market-status" style="color: var(--neon-green)">MARKET OPEN</div>
+</header>
+
+<nav>
+    <button class="nav-btn active" onclick="showView('dashboard')">LIVE DASHBOARD</button>
+    <button class="nav-btn" onclick="showView('trading')">PLAYER TERMINAL</button>
+    <button class="nav-btn" onclick="showView('leaderboard')">LEADERBOARD</button>
+    <button class="nav-btn" onclick="showView('admin')">ADMIN PANEL</button>
+</nav>
+
+<!-- View: Dashboard -->
+<div id="view-dashboard" class="view-container active">
+    <div class="dashboard-grid">
+        <div class="chart-card">
+            <div class="chart-header">
+                <span class="stock-name">ALPHA TECH (ALPH)</span>
+                <span class="stock-price" id="price-ALPH">₹1,200.00</span>
+            </div>
+            <canvas id="chart-ALPH"></canvas>
+        </div>
+        <div class="chart-card">
+            <div class="chart-header">
+                <span class="stock-name">BETA ENERGY (BETA)</span>
+                <span class="stock-price" id="price-BETA">₹850.00</span>
+            </div>
+            <canvas id="chart-BETA"></canvas>
+        </div>
+        <div class="chart-card">
+            <div class="chart-header">
+                <span class="stock-name">GAMMA REALTY (GAMM)</span>
+                <span class="stock-price" id="price-GAMM">₹420.00</span>
+            </div>
+            <canvas id="chart-GAMM"></canvas>
+        </div>
+        <div class="chart-card">
+            <div class="chart-header">
+                <span class="stock-name">DELTA PHARMA (DELT)</span>
+                <span class="stock-price" id="price-DELT">₹2,100.00</span>
+            </div>
+            <canvas id="chart-DELT"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- View: Trading -->
+<div id="view-trading" class="view-container">
+    <div class="trade-side">
+        <div class="trade-form">
+            <h2 style="margin-bottom: 20px; color: var(--neon-blue)">PLACE ORDER</h2>
+            <label>Select Player</label>
+            <select id="player-select" onchange="updatePlayerPortfolio()"></select>
+            <label>Stock</label>
+            <select id="stock-select">
+                <option value="ALPH">ALPHA TECH</option>
+                <option value="BETA">BETA ENERGY</option>
+                <option value="GAMM">GAMMA REALTY</option>
+                <option value="DELT">DELTA PHARMA</option>
+            </select>
+            <label>Quantity</label>
+            <input type="number" id="trade-qty" value="10" min="1">
+            <div style="display: flex; gap: 10px;">
+                <button class="order-btn btn-buy" onclick="executeTrade('BUY')">BUY</button>
+                <button class="order-btn btn-sell" onclick="executeTrade('SELL')">SELL</button>
+            </div>
+        </div>
+        <div class="trade-form">
+            <h2 style="margin-bottom: 20px; color: var(--neon-blue)">MY PORTFOLIO</h2>
+            <div id="portfolio-data">
+                <p>Cash: <span id="p-cash" style="color: var(--neon-yellow)">₹100,000</span></p>
+                <p>Portfolio: <span id="p-holdings">₹0</span></p>
+                <h3 style="margin-top:20px">Holdings</h3>
+                <div id="holdings-list"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- View: Leaderboard -->
+<div id="view-leaderboard" class="view-container">
+    <h1 style="text-align: center; color: var(--neon-blue); font-family: 'Orbitron';">GLOBAL RANKINGS</h1>
+    <table class="leaderboard-table" id="leaderboard-body">
+        <thead>
+            <tr>
+                <th>RANK</th>
+                <th>PLAYER</th>
+                <th>CASH</th>
+                <th>PORTFOLIO</th>
+                <th>TOTAL VALUE</th>
+                <th>PROFIT %</th>
+            </tr>
+        </thead>
+        <tbody>
+        </tbody>
+    </table>
+</div>
+
+<!-- View: Admin -->
+<div id="view-admin" class="view-container">
+    <h1 style="color: var(--neon-red); margin-bottom: 20px;">SYSTEM CONTROL CENTER</h1>
+    <div class="admin-grid">
+        <div class="admin-card">
+            <h3>GLOBAL CONTROLS</h3>
+            <div class="btn-group">
+                <button class="btn-small btn-neutral" onclick="toggleMarket()">HALT/RESUME MARKET</button>
+                <button class="btn-small btn-crash" onclick="triggerGlobalEvent('CRASH')">GLOBAL CRASH</button>
+                <button class="btn-small btn-boom" onclick="triggerGlobalEvent('BOOM')">GLOBAL BOOM</button>
+                <button class="btn-small btn-neutral" onclick="resetGame()">RESET SYSTEM</button>
+            </div>
+            <div style="margin-top: 15px;">
+                <input type="text" id="new-player-name" placeholder="New Player Name">
+                <button class="btn-small btn-boom" onclick="addPlayer()">ADD PLAYER</button>
+            </div>
+            <div style="margin-top: 15px;">
+                <input type="text" id="news-input" placeholder="Custom News Alert">
+                <button class="btn-small btn-neutral" onclick="setNews(document.getElementById('news-input').value)">SET NEWS</button>
+            </div>
+        </div>
+
+        <div class="admin-card" id="stock-ctrl-ALPH">
+            <h3>ALPH TECH CTRL</h3>
+            <div class="btn-group">
+                <button class="btn-small btn-crash" onclick="triggerStockEvent('ALPH', -0.3)">CRASH (-30%)</button>
+                <button class="btn-small btn-boom" onclick="triggerStockEvent('ALPH', 0.4)">BOOM (+40%)</button>
+                <button class="btn-small btn-neutral" onclick="toggleStock('ALPH')">PAUSE/RESUME</button>
+            </div>
+        </div>
+        <div class="admin-card" id="stock-ctrl-BETA">
+            <h3>BETA ENERGY CTRL</h3>
+            <div class="btn-group">
+                <button class="btn-small btn-crash" onclick="triggerStockEvent('BETA', -0.3)">CRASH (-30%)</button>
+                <button class="btn-small btn-boom" onclick="triggerStockEvent('BETA', 0.4)">BOOM (+40%)</button>
+                <button class="btn-small btn-neutral" onclick="toggleStock('BETA')">PAUSE/RESUME</button>
+            </div>
+        </div>
+        <div class="admin-card" id="stock-ctrl-GAMM">
+            <h3>GAMMA REALTY CTRL</h3>
+            <div class="btn-group">
+                <button class="btn-small btn-crash" onclick="triggerStockEvent('GAMM', -0.3)">CRASH (-30%)</button>
+                <button class="btn-small btn-boom" onclick="triggerStockEvent('GAMM', 0.4)">BOOM (+40%)</button>
+                <button class="btn-small btn-neutral" onclick="toggleStock('GAMM')">PAUSE/RESUME</button>
+            </div>
+        </div>
+        <div class="admin-card" id="stock-ctrl-DELT">
+            <h3>DELTA PHARMA CTRL</h3>
+            <div class="btn-group">
+                <button class="btn-small btn-crash" onclick="triggerStockEvent('DELT', -0.3)">CRASH (-30%)</button>
+                <button class="btn-small btn-boom" onclick="triggerStockEvent('DELT', 0.4)">BOOM (+40%)</button>
+                <button class="btn-small btn-neutral" onclick="toggleStock('DELT')">PAUSE/RESUME</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="news-ticker">
+    <div class="ticker-text" id="ticker-content">WELCOME TO THE LIVE TRADING FLOOR COMPETITION! | MARKET IS CURRENTLY OPEN | MONITOR YOUR PORTFOLIOS!</div>
+</div>
+
+<div id="flash-msg" class="alert-flash">MARKET CRASH!</div>
+
+<script>
+    // --- Data Model ---
+    const stocks = {
+        ALPH: { name: 'Alpha Tech', price: 1200, history: [], active: true, color: '#00d4ff' },
+        BETA: { name: 'Beta Energy', price: 850, history: [], active: true, color: '#ffcc00' },
+        GAMM: { name: 'Gamma Realty', price: 420, history: [], active: true, color: '#ff3366' },
+        DELT: { name: 'Delta Pharma', price: 2100, history: [], active: true, color: '#00ff88' }
+    };
+
+    let players = [
+        { name: 'Demo Trader', cash: 100000, holdings: { ALPH: 0, BETA: 0, GAMM: 0, DELT: 0 } }
+    ];
+
+    let marketOpen = true;
+    let timeRemaining = 600; // 10 minutes
+    const charts = {};
+
+    // --- Core Engine ---
+    function init() {
+        // Initialize Charts
+        Object.keys(stocks).forEach(symbol => {
+            const ctx = document.getElementById(`chart-${symbol}`).getContext('2d');
+            charts[symbol] = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: Array(20).fill(''),
+                    datasets: [{
+                        label: symbol,
+                        data: Array(20).fill(stocks[symbol].price),
+                        borderColor: stocks[symbol].color,
+                        borderWidth: 3,
+                        tension: 0.3,
+                        pointRadius: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { display: false },
+                        y: { grid: { color: '#222' }, ticks: { color: '#888' } }
+                    }
+                }
+            });
+        });
+
+        updatePlayerSelect();
+        setInterval(priceEngine, 2000);
+        setInterval(mainTimer, 1000);
+        updateLeaderboard();
+        updatePlayerPortfolio();
+    }
+
+    function priceEngine() {
+        if (!marketOpen) return;
+
+        Object.keys(stocks).forEach(symbol => {
+            const stock = stocks[symbol];
+            if (!stock.active) return;
+
+            // Random volatility +/- 2%
+            const change = 1 + (Math.random() * 0.04 - 0.02);
+            stock.price = stock.price * change;
+
+            // Update UI/Chart
+            document.getElementById(`price-${symbol}`).innerText = `₹${stock.price.toFixed(2)}`;
+            const chart = charts[symbol];
+            chart.data.datasets[0].data.push(stock.price);
+            if (chart.data.datasets[0].data.length > 30) chart.data.datasets[0].data.shift();
+            chart.update('none');
+        });
+
+        updateLeaderboard();
+        updatePlayerPortfolio();
+    }
+
+    function mainTimer() {
+        if (timeRemaining <= 0) {
+            marketOpen = false;
+            document.getElementById('market-status').innerText = "MARKET CLOSED";
+            document.getElementById('market-status').style.color = "var(--neon-red)";
+            return;
+        }
+        timeRemaining--;
+        const mins = Math.floor(timeRemaining / 60);
+        const secs = timeRemaining % 60;
+        document.getElementById('global-timer').innerText = `${mins}:${secs.toString().padStart(2, '0')}`;
+    }
+
+    // --- Trading Logic ---
+    function executeTrade(type) {
+        if (!marketOpen) { alert("Market is Closed!"); return; }
+
+        const pIdx = document.getElementById('player-select').value;
+        const symbol = document.getElementById('stock-select').value;
+        const qty = parseInt(document.getElementById('trade-qty').value);
+        const player = players[pIdx];
+        const stock = stocks[symbol];
+
+        if (type === 'BUY') {
+            const cost = stock.price * qty;
+            if (player.cash >= cost) {
+                player.cash -= cost;
+                player.holdings[symbol] += qty;
+            } else {
+                alert("Insufficient Cash!");
+            }
+        } else {
+            if (player.holdings[symbol] >= qty) {
+                const credit = stock.price * qty;
+                player.cash += credit;
+                player.holdings[symbol] -= qty;
+            } else {
+                alert("Not enough stock quantity!");
+            }
+        }
+        updatePlayerPortfolio();
+        updateLeaderboard();
+    }
+
+    function updatePlayerPortfolio() {
+        const pIdx = document.getElementById('player-select').value;
+        if (!players[pIdx]) return;
+        const player = players[pIdx];
+
+        document.getElementById('p-cash').innerText = `₹${player.cash.toLocaleString()}`;
+
+        let totalHoldingsValue = 0;
+        let html = '<table style="width:100%; font-size:12px;"><tr><td>Stock</td><td>Qty</td><td>Value</td></tr>';
+        Object.keys(player.holdings).forEach(s => {
+            const val = player.holdings[s] * stocks[s].price;
+            totalHoldingsValue += val;
+            if (player.holdings[s] > 0) {
+                html += `<tr><td>${s}</td><td>${player.holdings[s]}</td><td>₹${val.toFixed(0)}</td></tr>`;
+            }
+        });
+        html += '</table>';
+        document.getElementById('p-holdings').innerText = `₹${totalHoldingsValue.toLocaleString()}`;
+        document.getElementById('holdings-list').innerHTML = html;
+    }
+
+    // --- Leaderboard ---
+    function updateLeaderboard() {
+        const sorted = players.map(p => {
+            let pVal = 0;
+            Object.keys(p.holdings).forEach(s => pVal += p.holdings[s] * stocks[s].price);
+            const total = p.cash + pVal;
+            const profit = ((total - 100000) / 100000) * 100;
+            return { ...p, portfolio: pVal, total, profit };
+        }).sort((a, b) => b.total - a.total);
+
+        let html = '';
+        sorted.forEach((p, i) => {
+            html += `<tr>
+                <td class="rank-${i+1}">${i+1}</td>
+                <td>${p.name}</td>
+                <td>₹${p.cash.toLocaleString()}</td>
+                <td>₹${p.portfolio.toLocaleString()}</td>
+                <td style="font-weight:bold; color:var(--neon-green)">₹${p.total.toLocaleString()}</td>
+                <td style="color:${p.profit>=0 ? '#00ff88' : '#ff3366'}">${p.profit.toFixed(2)}%</td>
+            </tr>`;
+        });
+        document.getElementById('leaderboard-body').children[1].innerHTML = html;
+    }
+
+    // --- Admin Functions ---
+    function addPlayer() {
+        const name = document.getElementById('new-player-name').value;
+        if (!name) return;
+        players.push({ name: name, cash: 100000, holdings: { ALPH: 0, BETA: 0, GAMM: 0, DELT: 0 } });
+        document.getElementById('new-player-name').value = '';
+        updatePlayerSelect();
+        updateLeaderboard();
+    }
+
+    function updatePlayerSelect() {
+        const sel = document.getElementById('player-select');
+        sel.innerHTML = players.map((p, i) => `<option value="${i}">${p.name}</option>`).join('');
+    }
+
+    function triggerStockEvent(symbol, factor) {
+        stocks[symbol].price *= (1 + factor);
+        flashAlert(`${stocks[symbol].name} ${factor > 0 ? 'BOOMING!' : 'CRASHING!'}`);
+        setNews(`URGENT: ${stocks[symbol].name} sees massive movement of ${(factor*100).toFixed(0)}%! Markets reacting...`);
+    }
+
+    function triggerGlobalEvent(type) {
+        const factor = type === 'CRASH' ? -0.3 : 0.4;
+        Object.keys(stocks).forEach(s => stocks[s].price *= (1 + factor));
+        flashAlert(`GLOBAL ${type}!!`);
+        setNews(`🚨 FINANCIAL TSUNAMI: GLOBAL ${type} DETECTED. ALL STOCKS AFFECTED.`);
+    }
+
+    function toggleMarket() {
+        marketOpen = !marketOpen;
+        document.getElementById('market-status').innerText = marketOpen ? "MARKET OPEN" : "MARKET HALTED";
+        document.getElementById('market-status').style.color = marketOpen ? "var(--neon-green)" : "var(--neon-red)";
+    }
+
+    function toggleStock(s) { stocks[s].active = !stocks[s].active; }
+
+    function setNews(text) {
+        document.getElementById('ticker-content').innerText = text + " | " + text;
+    }
+
+    function flashAlert(txt) {
+        const el = document.getElementById('flash-msg');
+        el.innerText = txt;
+        el.style.display = 'block';
+        setTimeout(() => el.style.display = 'none', 3000);
+    }
+
+    function showView(id) {
+        document.querySelectorAll('.view-container').forEach(v => v.classList.remove('active'));
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('view-' + id).classList.add('active');
+        event.target.classList.add('active');
+    }
+
+    function resetGame() {
+        location.reload();
+    }
+
+    init();
+</script>
+</body>
+</html>
